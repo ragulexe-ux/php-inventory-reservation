@@ -20,5 +20,4 @@ independent processes. All stock and reservation data was fictional. No existing
 website or database was used. This evidence covers the sample, not a production
 deployment or a claim of exhaustive concurrency verification.
 
-The provided GitHub Actions workflow is ready to run; a GitHub Actions result
-has not yet been obtained.
+GitHub Actions completed successfully on the exact sample commit faacc702f4acdfc493e7a68d3e616902b52db90e: [Inventory integrity run](https://github.com/ragulexe-ux/php-inventory-reservation/actions/runs/51465426191).

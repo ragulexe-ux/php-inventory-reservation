@@ -2,6 +2,10 @@
 
 **PHP 8.1+ · MariaDB/InnoDB · PDO · zero framework dependencies**
 
+[![Inventory integrity](https://github.com/ragulexe-ux/php-inventory-reservation/actions/workflows/checks.yml/badge.svg)](https://github.com/ragulexe-ux/php-inventory-reservation/actions/workflows/checks.yml)
+
+**Verified:** 17 SQLite checks, 11 MariaDB checks and an [independent successful CI run](https://github.com/ragulexe-ux/php-inventory-reservation/actions/runs/51465426191).
+
 A small fictional-stock example prepared with AI assistance as a technical discussion
 sample for Ragulan Jeganathan. No code, credentials or records from any business
 system were reused.
