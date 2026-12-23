@@ -1,0 +1,40 @@
+name: Inventory integrity
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: disposable-root
+          MARIADB_DATABASE: portfolio_inventory_test
+          MARIADB_USER: portfolio_test
+          MARIADB_PASSWORD: disposable-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      INVENTORY_DISPOSABLE_DB: "1"
+      INVENTORY_DB_PASSWORD: disposable-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare PHP
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y php-cli php-sqlite3 php-mysql
+          php -v
+      - name: Lint
+        run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Fast isolated tests
+        run: php tests/run.php
+      - name: MariaDB integration and concurrent requests
+        run: php tests/integration.php
