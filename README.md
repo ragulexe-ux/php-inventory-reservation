@@ -44,6 +44,92 @@ flowchart LR
 - A constraint error is treated as a replay only if a committed record exists for
   the exact key; unrelated database failures are propagated.
 
+## Senior engineering blueprint
+
+The existing workflow chart above covers the request path. This logical data model
+shows how the application and database enforce its invariants:
+
+```mermaid
+erDiagram
+    INVENTORY ||..o{ RESERVATIONS : "SKU (logical)"
+    RESERVATIONS ||--o| INVENTORY_OUTBOX : "request key FK"
+    INVENTORY {
+        string sku PK
+        integer available
+    }
+    RESERVATIONS {
+        string request_key PK
+        string sku
+        integer quantity
+    }
+    INVENTORY_OUTBOX {
+        string request_key PK, FK
+        string event_type
+        string sku
+        integer quantity
+    }
+```
+
+The SKU association is a logical relationship, not a schema-level foreign key.
+The conditional update rejects an unknown or short-stock SKU and the transaction
+rolls back the attempted claim. The event's foreign key and primary key prevent
+orphaned events and more than one event per reservation; the service transaction
+ensures that a successful reservation and its outbox record commit together.
+
+Use [PHP domain service](src/ReservationService.php),
+[MariaDB schema](schema/mariadb.sql) and [SQLite schema](schema/sqlite.sql)
+to inspect the as-built implementation.
+
+### Risk-based acceptance and evidence
+
+| ID | Acceptance criterion | Verification evidence |
+| --- | --- | --- |
+| INV-01 | A valid reservation decrements stock once and emits one event | SQLite success and event-count assertions |
+| INV-02 | Same request returns original result without another decrement | SQLite replay and two-worker MariaDB replay |
+| INV-03 | Same key with changed SKU/quantity must fail | SQLite changed-SKU/quantity checks and MariaDB conflicting parallel keys |
+| INV-04 | Competing orders cannot oversell | Real MariaDB independent PHP workers: one reserves seven units, the other loses, three remain |
+| INV-05 | Missing SKU, bad input or insufficient stock is rejected | SQLite validation, insufficient-stock and unknown-SKU cases |
+| INV-06 | Failure after mutation must reverse claim, stock and event | SQLite event-failure trigger and real MariaDB forced outbox failure |
+| INV-07 | Unrelated data or constraint errors must not be treated as successful replays | SQLite unrelated-SKU and unexpected-write-failure checks |
+| INV-08 | Tests must not modify a nonempty or production database | MariaDB test requires explicit fixture opt-in, matching database/version and empty schema |
+
+Read the tests directly: [17 SQLite checks](tests/run.php) and
+[11 MariaDB checks](tests/integration.php). The
+[verified application baseline run](https://github.com/ragulexe-ux/php-inventory-reservation/actions/runs/51465641303)
+and [latest CI runs](https://github.com/ragulexe-ux/php-inventory-reservation/actions)
+are the evidence, not a claim of production certification.
+
+### Delivery methodology and design judgement
+
+1. **Analyse:** express the business invariant (no overselling, no duplicate
+   decrement, no event without a committed reservation) as acceptance criteria.
+2. **Design:** claim the unique key inside the transaction, make stock decrement
+   a conditional SQL update, and include the outbox in the same transaction.
+   This avoids unsafe read-before-write and external network calls under locks.
+   An asynchronous delivery worker is intentionally not implemented.
+3. **Verify:** run fast isolated SQLite checks, then deliberately reproduce
+   contention and injected write failure against actual MariaDB/InnoDB.
+   Do not equate a successful in-memory test with production-engine behavior.
+4. **Review:** inspect parameterized SQL, validation, transaction boundaries,
+   rollback branches, code readability and exact-commit CI. In a team, attach
+   the requirement, changed components, tests, known limitations and rollback
+   plan to the pull request; require independent review for material risks.
+   This sample does not claim a real PR approval or customer acceptance.
+
+### Future deployment, rollback and operations
+
+For a production integration, agree the idempotency-key scope/retention,
+authorization, inventory reconciliation and dispatcher reliability first.
+Use versioned artifacts and reviewed migrations on an isolated staging database;
+validate concurrent requests, recovery paths, monitoring and rollback criteria.
+Keep a recoverable database backup and rehearse restore before release.
+A code rollback is not equivalent to rolling back already committed reservations.
+
+Monitor reservation success/conflicts, out-of-stock frequency, transaction
+errors/deadlocks, outbox delivery lag and inventory-to-reservation reconciliation.
+Use bounded retries, redact credentials and avoid logging customer data.
+These are proposed operating controls, **not implemented production services**.
+
 ## Run locally
 
 Requires PHP with PDO SQLite. No external packages.
